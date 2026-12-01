@@ -8,7 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -61,8 +61,7 @@ func (m *simpleLLM) ChatCompletionStream(_ context.Context, _ []agent.Message, _
 // and POST a completion push to the configured backend carrying user_id +
 // data{type,turn_id,conversation_id}.
 func TestAsyncHandoffTurn(t *testing.T) {
-	dbPath := fmt.Sprintf("/tmp/loop_async_test_%d.db", time.Now().UnixNano())
-	defer os.Remove(dbPath)
+	dbPath := filepath.Join(t.TempDir(), "loop_async_test.db")
 
 	store, err := storage.New(dbPath)
 	if err != nil {
@@ -177,8 +176,7 @@ func TestAsyncHandoffTurn(t *testing.T) {
 
 func TestIntegrationEchoRoundTrip(t *testing.T) {
 	// Setup storage with temp file
-	dbPath := fmt.Sprintf("/tmp/loop_test_%d.db", time.Now().UnixNano())
-	defer os.Remove(dbPath)
+	dbPath := filepath.Join(t.TempDir(), "loop_test.db")
 
 	store, err := storage.New(dbPath)
 	if err != nil {
