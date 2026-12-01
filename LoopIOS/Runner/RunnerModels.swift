@@ -128,26 +128,83 @@ struct RunnerJob: Codable, Identifiable, Equatable {
     }
 }
 
-/// Batch-poll response wrapper. The runner returns a `server_time` field
-/// alongside the items so the client can advance its `since` cursor without
-/// clock-skew issues.
+/// Batch-poll response wrapper. The runner returns an opaque numeric nanosecond
+/// `cursor` alongside the items. `server_time` is retained as a legacy rendering
+/// of the same value, but is never parsed into a `Date` on the client: doing so
+/// truncated it to milliseconds and silently dropped newer rows on the next
+/// poll. Older runners only send `server_time`; in that case the string is used
+/// as the cursor verbatim for backwards compatibility.
 struct RunnerTurnsResponse: Codable {
     let turns: [RunnerTurn]
-    let serverTime: Date
+    let serverTime: String
+    let cursor: String
 
     enum CodingKeys: String, CodingKey {
         case turns
         case serverTime = "server_time"
+        case cursor
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        turns = try container.decode([RunnerTurn].self, forKey: .turns)
+        let legacy = try container.decodeIfPresent(String.self, forKey: .serverTime) ?? ""
+        serverTime = legacy
+        cursor = try container.decodeIfPresent(String.self, forKey: .cursor) ?? legacy
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(turns, forKey: .turns)
+        try container.encode(serverTime, forKey: .serverTime)
+        try container.encode(cursor, forKey: .cursor)
     }
 }
 
 struct RunnerJobsResponse: Codable {
     let jobs: [RunnerJob]
-    let serverTime: Date
+    let serverTime: String
+    let cursor: String
 
     enum CodingKeys: String, CodingKey {
         case jobs
         case serverTime = "server_time"
+        case cursor
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        jobs = try container.decode([RunnerJob].self, forKey: .jobs)
+        let legacy = try container.decodeIfPresent(String.self, forKey: .serverTime) ?? ""
+        serverTime = legacy
+        cursor = try container.decodeIfPresent(String.self, forKey: .cursor) ?? legacy
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(jobs, forKey: .jobs)
+        try container.encode(serverTime, forKey: .serverTime)
+        try container.encode(cursor, forKey: .cursor)
+    }
+}
+
+/// Helpers for the opaque polling cursor. The token is stored and transmitted
+/// as a plain `String`; it must never be converted to `Date` or `Double`, both
+/// of which lose sub-millisecond precision.
+enum RunnerCursor {
+    /// True when the token is the runner's decimal nanosecond cursor.
+    static func isNumeric(_ cursor: String) -> Bool {
+        let digits = cursor.hasPrefix("-") ? cursor.dropFirst() : cursor[...]
+        return !digits.isEmpty && digits.utf8.allSatisfy { $0 >= 48 && $0 <= 57 }
+    }
+
+    /// Echoes the token verbatim. Numeric tokens use the runner's `since_ns`
+    /// parameter; legacy RFC3339 tokens use the original `since` parameter.
+    static func queryItems(for cursor: String?) -> [URLQueryItem] {
+        guard let cursor = cursor, !cursor.isEmpty else { return [] }
+        return isNumeric(cursor)
+            ? [URLQueryItem(name: "since_ns", value: cursor)]
+            : [URLQueryItem(name: "since", value: cursor)]
     }
 }
 

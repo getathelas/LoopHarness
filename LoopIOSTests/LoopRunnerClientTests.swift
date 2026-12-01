@@ -151,7 +151,7 @@ final class LoopRunnerClientTests: XCTestCase {
             return (response, json)
         }
 
-        let result = try await client.pollTurns(since: Date.distantPast)
+        let result = try await client.pollTurns(cursor: nil)
         XCTAssertEqual(result.turns.count, 2)
         XCTAssertEqual(result.turns[0].id, "t-1")
         XCTAssertTrue(result.turns[0].isCompleted)
@@ -187,7 +187,7 @@ final class LoopRunnerClientTests: XCTestCase {
             return (response, json)
         }
 
-        let result = try await client.pollJobs(since: Date.distantPast)
+        let result = try await client.pollJobs(cursor: nil)
         XCTAssertEqual(result.jobs.count, 1)
         XCTAssertEqual(result.jobs[0].id, "j-1")
         XCTAssertEqual(result.jobs[0].turnId, "t-1")
@@ -247,5 +247,76 @@ final class LoopRunnerClientTests: XCTestCase {
             createdAt: Date(), updatedAt: Date()
         )
         XCTAssertFalse(running.isCompleted)
+    }
+
+    // MARK: - Opaque cursor round-trip
+
+    func testPollTurnsEchoesNumericCursorByteForByte() async throws {
+        let token = "1764600000123456789"
+        let serverTime = "2025-12-01T14:40:00.123456789Z"
+        var queries: [String] = []
+        MockURLProtocol.requestHandler = { request in
+            queries.append(request.url?.query ?? "")
+            let json = """
+            {"turns":[],"cursor":"\(token)","server_time":"\(serverTime)"}
+            """.data(using: .utf8)!
+            return (HTTPURLResponse(url: request.url!, statusCode: 200,
+                                    httpVersion: nil, headerFields: nil)!, json)
+        }
+
+        let first = try await client.pollTurns(cursor: nil)
+        XCTAssertEqual(first.cursor, token)
+        XCTAssertEqual(queries.first, "")
+
+        _ = try await client.pollTurns(cursor: first.cursor)
+        XCTAssertEqual(queries.last, "since_ns=\(token)")
+    }
+
+    func testPollJobsEchoesNumericCursorByteForByte() async throws {
+        let token = "1764600000987654321"
+        var queries: [String] = []
+        MockURLProtocol.requestHandler = { request in
+            queries.append(request.url?.query ?? "")
+            let json = """
+            {"jobs":[],"cursor":"\(token)","server_time":"2025-12-01T14:40:00.987654321Z"}
+            """.data(using: .utf8)!
+            return (HTTPURLResponse(url: request.url!, statusCode: 200,
+                                    httpVersion: nil, headerFields: nil)!, json)
+        }
+
+        let first = try await client.pollJobs(cursor: nil)
+        XCTAssertEqual(first.cursor, token)
+        _ = try await client.pollJobs(cursor: first.cursor)
+        XCTAssertEqual(queries.last, "since_ns=\(token)")
+    }
+
+    /// Older runners only emit `server_time`. Its string must be used as the
+    /// cursor verbatim (still via `since`) rather than truncated to ms.
+    func testPollTurnsFallsBackToLegacyServerTimeCursor() async throws {
+        let legacy = "2025-12-01T14:40:00.123Z"
+        var queries: [String] = []
+        MockURLProtocol.requestHandler = { request in
+            queries.append(request.url?.query ?? "")
+            let json = """
+            {"turns":[],"server_time":"\(legacy)"}
+            """.data(using: .utf8)!
+            return (HTTPURLResponse(url: request.url!, statusCode: 200,
+                                    httpVersion: nil, headerFields: nil)!, json)
+        }
+
+        let first = try await client.pollTurns(cursor: nil)
+        XCTAssertEqual(first.cursor, legacy)
+        _ = try await client.pollTurns(cursor: first.cursor)
+        XCTAssertTrue(queries.last?.contains("since=") == true)
+        XCTAssertFalse(queries.last?.contains("since_ns") == true)
+    }
+
+    func testRunnerCursorQueryItemClassification() {
+        XCTAssertTrue(RunnerCursor.isNumeric("1764600000123456789"))
+        XCTAssertFalse(RunnerCursor.isNumeric("2025-12-01T14:40:00.123Z"))
+        XCTAssertTrue(RunnerCursor.queryItems(for: nil).isEmpty)
+        XCTAssertEqual(RunnerCursor.queryItems(for: "123").first?.name, "since_ns")
+        XCTAssertEqual(RunnerCursor.queryItems(for: "123").first?.value, "123")
+        XCTAssertEqual(RunnerCursor.queryItems(for: "2025-12-01T14:40:00Z").first?.name, "since")
     }
 }

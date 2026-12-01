@@ -75,16 +75,20 @@ sudo systemctl enable --now loop-runner
 
 The `GET /turns` and `GET /jobs` endpoints let iOS clients pull completed turns and jobs without needing APNs push. The pattern:
 
-1. First request — call `GET /turns` with no `since` param to get the most recent turns.
-2. Store `server_time` from the response.
-3. Next request — pass the stored value as `?since=<server_time>` to get only turns updated since the last poll.
-4. Repeat.
+1. First request — call `GET /turns` with no cursor param.
+2. Store the response's `cursor` string (a decimal nanosecond token) **verbatim** — do not parse it as a `Date` or `Double`.
+3. Next request — echo it as `?cursor=<token>` (optionally with `cursor_id` for stable tie-breaking) to get only rows updated after the previous poll.
+4. Repeat. Rows sharing a nanosecond are ordered by id, so `(cursor, cursor_id)` pagination never drops a tied row.
+
+`server_time` is retained for backwards compatibility as an exact RFC3339Nano rendering of the same nanosecond value; legacy clients may keep sending it as `?since=...`, which the server converts to the numeric domain. Legacy clients round-tripping `server_time` through a millisecond-precision date may see duplicate rows, which clients dedupe by id.
 
 ### Query parameters
 
 | Param | Type | Default | Description |
 |-------|------|---------|-------------|
-| `since` | RFC 3339 timestamp | *(none)* | Only return items with `updated_at` after this time. |
+| `cursor` / `since_ns` | decimal nanoseconds | *(none)* | Opaque cursor token from a previous response. Echo it unchanged. `since_ns` is an alias. |
+| `cursor_id` | string | *(none)* | Id of the last row from the previous page; continues pagination when rows share a nanosecond. |
+| `since` | RFC 3339 / RFC 3339Nano timestamp | *(none)* | Legacy cursor, converted to nanoseconds server-side. Ignored when a valid numeric cursor is present. |
 | `status` | string | *(none)* | Filter by status (`running`, `completed`, `error` for turns; `pending`, `completed`, `error`, `timed_out` for jobs). |
 | `limit` | int | 20 | Max items to return (capped at 100). |
 
@@ -103,11 +107,15 @@ The `GET /turns` and `GET /jobs` endpoints let iOS clients pull completed turns 
       "error": ""
     }
   ],
+  "cursor": "1735689605123456789",
+  "cursor_id": "turn_abc",
   "server_time": "2025-01-01T00:00:05.123456789Z"
 }
 ```
 
-`GET /jobs` returns the same envelope shape with a `"jobs"` array instead of `"turns"`.
+Rows are returned in ascending `(updated_at_ns, id)` order, so the token in
+`cursor` is the timestamp of the last row in the page. `GET /jobs` returns the
+same envelope shape with a `"jobs"` array instead of `"turns"`.
 
 ### Example polling loop (Swift)
 
@@ -116,12 +124,12 @@ var cursor: String? = nil
 
 func poll() async throws {
     var url = baseURL.appendingPathComponent("turns")
-    if let since = cursor {
-        url.append(queryItems: [URLQueryItem(name: "since", value: since)])
+    if let cursor {
+        url.append(queryItems: [URLQueryItem(name: "cursor", value: cursor)])
     }
     let (data, _) = try await session.data(from: url)
     let response = try JSONDecoder().decode(PollResponse.self, from: data)
-    cursor = response.serverTime  // store for next poll
+    cursor = response.cursor  // opaque token — never convert to Date
     process(response.turns)
 }
 ```

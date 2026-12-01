@@ -18,47 +18,55 @@ final class LoopRunnerPollerTests: XCTestCase {
         super.tearDown()
     }
 
-    // MARK: - Since cursor
+    // MARK: - Opaque cursor
 
-    func testLastSinceDefaultsToDistantPast() {
-        let since = LoopRunnerPoller.shared.lastSince(for: testRunnerId, kind: "turns")
-        XCTAssertEqual(since, Date.distantPast)
+    func testLastSinceDefaultsToNil() {
+        XCTAssertNil(LoopRunnerPoller.shared.lastSince(for: testRunnerId, kind: "turns"))
     }
 
-    func testSetAndReadLastSince() {
-        let now = Date()
-        LoopRunnerPoller.shared.setLastSince(now, for: testRunnerId, kind: "turns")
-        let stored = LoopRunnerPoller.shared.lastSince(for: testRunnerId, kind: "turns")
-        XCTAssertEqual(stored.timeIntervalSince1970, now.timeIntervalSince1970, accuracy: 0.01)
+    func testSetAndReadCursorVerbatim() {
+        let token = "1764600000123456789"
+        LoopRunnerPoller.shared.setLastSince(token, for: testRunnerId, kind: "turns")
+        XCTAssertEqual(LoopRunnerPoller.shared.lastSince(for: testRunnerId, kind: "turns"), token)
     }
 
     func testTurnsAndJobsCursorsAreIndependent() {
-        let date1 = Date(timeIntervalSince1970: 1000)
-        let date2 = Date(timeIntervalSince1970: 2000)
+        let turnsToken = "1764600000000000001"
+        let jobsToken = "1764600000000000002"
         let poller = LoopRunnerPoller.shared
 
-        poller.setLastSince(date1, for: testRunnerId, kind: "turns")
-        poller.setLastSince(date2, for: testRunnerId, kind: "jobs")
+        poller.setLastSince(turnsToken, for: testRunnerId, kind: "turns")
+        poller.setLastSince(jobsToken, for: testRunnerId, kind: "jobs")
 
-        XCTAssertEqual(
-            poller.lastSince(for: testRunnerId, kind: "turns").timeIntervalSince1970,
-            1000, accuracy: 0.01
-        )
-        XCTAssertEqual(
-            poller.lastSince(for: testRunnerId, kind: "jobs").timeIntervalSince1970,
-            2000, accuracy: 0.01
-        )
+        XCTAssertEqual(poller.lastSince(for: testRunnerId, kind: "turns"), turnsToken)
+        XCTAssertEqual(poller.lastSince(for: testRunnerId, kind: "jobs"), jobsToken)
     }
 
     func testClearStateRemovesCursors() {
         let poller = LoopRunnerPoller.shared
-        poller.setLastSince(Date(), for: testRunnerId, kind: "turns")
-        poller.setLastSince(Date(), for: testRunnerId, kind: "jobs")
+        poller.setLastSince("123", for: testRunnerId, kind: "turns")
+        poller.setLastSince("456", for: testRunnerId, kind: "jobs")
 
         poller.clearState(for: testRunnerId)
 
-        XCTAssertEqual(poller.lastSince(for: testRunnerId, kind: "turns"), Date.distantPast)
-        XCTAssertEqual(poller.lastSince(for: testRunnerId, kind: "jobs"), Date.distantPast)
+        XCTAssertNil(poller.lastSince(for: testRunnerId, kind: "turns"))
+        XCTAssertNil(poller.lastSince(for: testRunnerId, kind: "jobs"))
+    }
+
+    /// A cursor written by older builds was a `Double` Unix-seconds value. It
+    /// must be converted in place to the numeric token and then never touched
+    /// again, so subsequent polls send the runner's exact value back.
+    func testMigratesLegacyDoubleCursorToNumericToken() {
+        let key = "loop.runner.\(testRunnerId).turns.since"
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: key)
+        defaults.set(1_764_600_000.1234567, forKey: key)
+
+        let token = LoopRunnerPoller.shared.lastSince(for: testRunnerId, kind: "turns")
+        XCTAssertNotNil(token)
+        XCTAssertTrue(RunnerCursor.isNumeric(token!))
+        XCTAssertEqual(defaults.string(forKey: key), token)
+        XCTAssertEqual(LoopRunnerPoller.shared.lastSince(for: testRunnerId, kind: "turns"), token)
     }
 
     // MARK: - Notification classification

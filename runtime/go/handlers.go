@@ -221,25 +221,78 @@ func handleGetJob(store *storage.Store) http.HandlerFunc {
 	}
 }
 
-func parsePollParams(r *http.Request) (since *time.Time, status string, limit int) {
-	limit = 20
-	if s := r.URL.Query().Get("since"); s != "" {
-		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
-			since = &t
-		} else if t, err := time.Parse(time.RFC3339, s); err == nil {
-			since = &t
-		}
-	}
-	status = r.URL.Query().Get("status")
-	if l := r.URL.Query().Get("limit"); l != "" {
+// pollParams is the normalized polling cursor. New clients send the opaque
+// numeric `cursor` (or `since_ns`) token verbatim; legacy clients send an
+// RFC3339 / RFC3339Nano `since` string, which is converted into the same
+// nanosecond domain. Converting once here (instead of comparing timestamp
+// strings in SQL) removes the lexical-ordering bug entirely.
+type pollParams struct {
+	sinceNS int64
+	sinceID string
+	status  string
+	limit   int
+}
+
+func parsePollParams(r *http.Request) pollParams {
+	q := r.URL.Query()
+	p := pollParams{limit: 20, status: q.Get("status")}
+	if l := q.Get("limit"); l != "" {
 		if n, err := strconv.Atoi(l); err == nil && n > 0 {
-			limit = n
+			p.limit = n
 		}
 	}
-	if limit > 100 {
-		limit = 100
+	if p.limit > 100 {
+		p.limit = 100
 	}
-	return
+
+	// Preferred: opaque numeric nanosecond cursor. `cursor` and `since_ns`
+	// are aliases so existing deploy scripts can use either spelling.
+	for _, key := range []string{"cursor", "since_ns"} {
+		if s := q.Get(key); s != "" {
+			if ns, err := strconv.ParseInt(s, 10, 64); err == nil {
+				p.sinceNS = ns
+				break
+			}
+		}
+	}
+	p.sinceID = q.Get("cursor_id")
+
+	// Backwards compatibility with the original RFC3339 `since` parameter.
+	if p.sinceNS == 0 {
+		if s := q.Get("since"); s != "" {
+			if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+				p.sinceNS = t.UnixNano()
+			} else if t, err := time.Parse(time.RFC3339, s); err == nil {
+				p.sinceNS = t.UnixNano()
+			}
+		}
+	}
+	return p
+}
+
+// nextCursor advances the cursor to the last row actually returned. When no
+// rows are available it falls back to a clock read, never moving backwards.
+// Using the last returned row (rather than the wall clock at response time)
+// guarantees that rows committed between the query and the response are still
+// delivered on the next poll, and that a truncated page never skips rows.
+func nextCursor(sinceNS, lastNS int64, lastID string, count int) (int64, string) {
+	if count > 0 {
+		if lastNS < sinceNS {
+			return sinceNS, ""
+		}
+		return lastNS, lastID
+	}
+	now := time.Now().UTC().UnixNano()
+	if now < sinceNS {
+		return sinceNS, ""
+	}
+	return now, ""
+}
+
+// cursorToken is the opaque string handed to clients. It is the exact integer
+// nanosecond value; clients must echo it back byte-for-byte.
+func cursorToken(ns int64) string {
+	return strconv.FormatInt(ns, 10)
 }
 
 type turnPollItem struct {
@@ -268,8 +321,8 @@ type jobPollItem struct {
 // GET /turns
 func handleListTurns(store *storage.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		since, status, limit := parsePollParams(r)
-		turns, err := store.ListTurns(since, status, limit)
+		p := parsePollParams(r)
+		turns, err := store.ListTurns(p.sinceNS, p.sinceID, p.status, p.limit)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
 			return
@@ -286,10 +339,20 @@ func handleListTurns(store *storage.Store) http.HandlerFunc {
 				ConversationID: t.ConversationID,
 			}
 		}
+		var lastNS int64
+		var lastID string
+		if len(turns) > 0 {
+			lastNS, lastID = turns[len(turns)-1].UpdatedAtNS, turns[len(turns)-1].ID
+		}
+		cursorNS, cursorID := nextCursor(p.sinceNS, lastNS, lastID, len(turns))
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{
-			"turns":       items,
-			"server_time": time.Now().UTC().Format(time.RFC3339Nano),
+			"turns":     items,
+			"cursor":    cursorToken(cursorNS),
+			"cursor_id": cursorID,
+			// Exact nanosecond rendering of the same integer token — no
+			// precision is lost, so legacy clients keep working.
+			"server_time": time.Unix(0, cursorNS).UTC().Format(time.RFC3339Nano),
 		})
 	}
 }
@@ -297,8 +360,8 @@ func handleListTurns(store *storage.Store) http.HandlerFunc {
 // GET /jobs
 func handleListJobs(store *storage.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		since, status, limit := parsePollParams(r)
-		jobs, err := store.ListJobs(since, status, limit)
+		p := parsePollParams(r)
+		jobs, err := store.ListJobs(p.sinceNS, p.sinceID, p.status, p.limit)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
 			return
@@ -318,10 +381,18 @@ func handleListJobs(store *storage.Store) http.HandlerFunc {
 				CompletedAt: j.CompletedAt,
 			}
 		}
+		var lastNS int64
+		var lastID string
+		if len(jobs) > 0 {
+			lastNS, lastID = jobs[len(jobs)-1].UpdatedAtNS, jobs[len(jobs)-1].JobID
+		}
+		cursorNS, cursorID := nextCursor(p.sinceNS, lastNS, lastID, len(jobs))
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{
 			"jobs":        items,
-			"server_time": time.Now().UTC().Format(time.RFC3339Nano),
+			"cursor":      cursorToken(cursorNS),
+			"cursor_id":   cursorID,
+			"server_time": time.Unix(0, cursorNS).UTC().Format(time.RFC3339Nano),
 		})
 	}
 }

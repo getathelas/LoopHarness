@@ -106,24 +106,23 @@ final class LoopRunnerClient {
         return try Self.jsonDecoder.decode(RunnerTurn.self, from: data)
     }
 
-    /// Batch-poll turns since a server timestamp.
-    func pollTurns(since: Date) async throws -> (turns: [RunnerTurn], serverTime: Date) {
-        let sinceStr = ISO8601DateFormatter.withFractional.string(from: since)
-        let request = makeRequest(path: "/turns?since=\(sinceStr)")
+    /// Batch-poll turns after an opaque cursor. The token is sent back exactly
+    /// as the runner produced it — never reformatted through `Date`.
+    func pollTurns(cursor: String?) async throws -> (turns: [RunnerTurn], cursor: String) {
+        let request = makeRequest(path: "/turns", queryItems: RunnerCursor.queryItems(for: cursor))
         let (data, response) = try await session.data(for: request)
         try validate(response)
         let result = try Self.jsonDecoder.decode(RunnerTurnsResponse.self, from: data)
-        return (result.turns, result.serverTime)
+        return (result.turns, result.cursor)
     }
 
-    /// Batch-poll jobs since a server timestamp.
-    func pollJobs(since: Date) async throws -> (jobs: [RunnerJob], serverTime: Date) {
-        let sinceStr = ISO8601DateFormatter.withFractional.string(from: since)
-        let request = makeRequest(path: "/jobs?since=\(sinceStr)")
+    /// Batch-poll jobs after an opaque cursor.
+    func pollJobs(cursor: String?) async throws -> (jobs: [RunnerJob], cursor: String) {
+        let request = makeRequest(path: "/jobs", queryItems: RunnerCursor.queryItems(for: cursor))
         let (data, response) = try await session.data(for: request)
         try validate(response)
         let result = try Self.jsonDecoder.decode(RunnerJobsResponse.self, from: data)
-        return (result.jobs, result.serverTime)
+        return (result.jobs, result.cursor)
     }
 
     /// Health check. Throws on network / non-200.
@@ -136,7 +135,7 @@ final class LoopRunnerClient {
 
     // MARK: - Internals
 
-    private func makeRequest(path: String, method: String = "GET") -> URLRequest {
+    private func makeRequest(path: String, method: String = "GET", queryItems: [URLQueryItem] = []) -> URLRequest {
         let url: URL
         if path.contains("?") {
             // Path includes query string — build from components.
@@ -148,7 +147,11 @@ final class LoopRunnerClient {
         } else {
             url = baseURL.appendingPathComponent(path)
         }
-        var request = URLRequest(url: url)
+        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+        if !queryItems.isEmpty {
+            components.queryItems = (components.queryItems ?? []) + queryItems
+        }
+        var request = URLRequest(url: components.url!)
         request.httpMethod = method
         request.setValue("Bearer \(sharedSecret)", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = 15
@@ -191,8 +194,8 @@ enum RunnerError: Error, LocalizedError {
 /// HTTP client (`LoopRunnerClient`) and the SSH exec client
 /// (`LoopRunnerSSHClient`) so the poller is transport-agnostic.
 protocol RunnerPolling {
-    func pollTurns(since: Date) async throws -> (turns: [RunnerTurn], serverTime: Date)
-    func pollJobs(since: Date) async throws -> (jobs: [RunnerJob], serverTime: Date)
+    func pollTurns(cursor: String?) async throws -> (turns: [RunnerTurn], cursor: String)
+    func pollJobs(cursor: String?) async throws -> (jobs: [RunnerJob], cursor: String)
 }
 
 /// The submit surface used by the background-handoff path. Both transports

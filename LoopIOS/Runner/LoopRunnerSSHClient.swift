@@ -29,13 +29,15 @@ final class LoopRunnerSSHClient {
 
     private static let log = Logger(subsystem: "com.bhat.intel", category: "LoopRunnerSSHClient")
 
-    /// ISO-8601 with fractional seconds — matches what the runner emits and the
-    /// URLSession client sends, so the `since` cursor round-trips identically.
-    private static let iso: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
+    /// The cursor is an opaque string from the runner. It is appended verbatim
+    /// (only percent-encoded by URLComponents) — reformatting it as a date
+    /// previously truncated it to milliseconds and dropped completed turns.
+    private static func pollPath(_ base: String, cursor: String?) -> String {
+        let items = RunnerCursor.queryItems(for: cursor) + [URLQueryItem(name: "limit", value: "50")]
+        var components = URLComponents()
+        components.queryItems = items
+        return base + "?" + (components.query ?? "")
+    }
 
     init(sharedSecret: String, remotePort: Int) {
         self.sharedSecret = sharedSecret
@@ -44,18 +46,18 @@ final class LoopRunnerSSHClient {
 
     // MARK: - Public API
 
-    func pollTurns(since: Date) async throws -> (turns: [RunnerTurn], serverTime: Date) {
-        let data = try await get(path: "/turns?since=\(Self.iso.string(from: since))&limit=50",
+    func pollTurns(cursor: String?) async throws -> (turns: [RunnerTurn], cursor: String) {
+        let data = try await get(path: Self.pollPath("/turns", cursor: cursor),
                                  authed: true, timeout: 15)
         let result = try LoopRunnerClient.jsonDecoder.decode(RunnerTurnsResponse.self, from: data)
-        return (result.turns, result.serverTime)
+        return (result.turns, result.cursor)
     }
 
-    func pollJobs(since: Date) async throws -> (jobs: [RunnerJob], serverTime: Date) {
-        let data = try await get(path: "/jobs?since=\(Self.iso.string(from: since))&limit=50",
+    func pollJobs(cursor: String?) async throws -> (jobs: [RunnerJob], cursor: String) {
+        let data = try await get(path: Self.pollPath("/jobs", cursor: cursor),
                                  authed: true, timeout: 15)
         let result = try LoopRunnerClient.jsonDecoder.decode(RunnerJobsResponse.self, from: data)
-        return (result.jobs, result.serverTime)
+        return (result.jobs, result.cursor)
     }
 
     func checkHealth() async throws -> RunnerHealthResponse {

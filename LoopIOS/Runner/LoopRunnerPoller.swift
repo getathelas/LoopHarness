@@ -11,10 +11,10 @@
 //    iOS schedules opportunistically (~15 min). Purely supplemental; iOS will
 //    throttle it, which is fine.
 //
-//  On each tick the poller calls `pollTurns(since:)` + `pollJobs(since:)` on
-//  every configured runner, advancing the per-runner `since` cursor stored in
-//  UserDefaults. Newly-completed turns/jobs fire a local notification via
-//  UNUserNotificationCenter.
+//  On each tick the poller calls `pollTurns(cursor:)` + `pollJobs(cursor:)` on
+//  every configured runner, advancing the per-runner opaque cursor token stored
+//  verbatim in UserDefaults. Newly-completed turns/jobs fire a local
+//  notification via UNUserNotificationCenter.
 //
 //  Patterns mirror CursorAgentService / DevinAgentService:
 //    - In-process DispatchSourceTimer + beginBackgroundTask grace
@@ -179,15 +179,33 @@ final class LoopRunnerPoller {
         "loop.runner.\(runnerId).\(kind).since"
     }
 
-    func lastSince(for runnerId: String, kind: String) -> Date {
+    /// The opaque cursor token for this runner, or nil for a first poll. New
+    /// runners return a decimal nanosecond token; older runners return an
+    /// RFC3339 string. Both are stored and echoed back byte-for-byte.
+    func lastSince(for runnerId: String, kind: String) -> String? {
         let key = sinceKey(for: runnerId, kind: kind)
-        let ti = UserDefaults.standard.double(forKey: key)
-        return ti > 0 ? Date(timeIntervalSince1970: ti) : Date.distantPast
+        let defaults = UserDefaults.standard
+        if let token = defaults.string(forKey: key), !token.isEmpty {
+            return token
+        }
+        // Migrate the legacy cursor, which was persisted as a Double number of
+        // Unix seconds. Sub-microsecond precision was already lost in that
+        // representation; converting to nanoseconds here is a one-time upgrade
+        // and all subsequent polls use the exact token from the runner.
+        let seconds = defaults.double(forKey: key)
+        guard seconds.isFinite, seconds > 0 else { return nil }
+        let raw = seconds * 1_000_000_000
+        // Double(Int64.max) rounds up to 2^63, which would trap on conversion.
+        let safeUpperBound = Double(Int64.max) - 1024
+        let nanos = Int64(min(max(raw, 0), safeUpperBound))
+        let token = String(nanos)
+        defaults.set(token, forKey: key)
+        return token
     }
 
-    func setLastSince(_ date: Date, for runnerId: String, kind: String) {
+    func setLastSince(_ cursor: String, for runnerId: String, kind: String) {
         let key = sinceKey(for: runnerId, kind: kind)
-        UserDefaults.standard.set(date.timeIntervalSince1970, forKey: key)
+        UserDefaults.standard.set(cursor, forKey: key)
     }
 
     /// Remove persisted state for a deleted runner.
@@ -312,9 +330,9 @@ final class LoopRunnerPoller {
 
         // Poll turns
         do {
-            let turnsSince = lastSince(for: runner.id, kind: "turns")
-            let (turns, serverTime) = try await client.pollTurns(since: turnsSince)
-            setLastSince(serverTime, for: runner.id, kind: "turns")
+            let turnsCursor = lastSince(for: runner.id, kind: "turns")
+            let (turns, nextTurnsCursor) = try await client.pollTurns(cursor: turnsCursor)
+            setLastSince(nextTurnsCursor, for: runner.id, kind: "turns")
 
             var updatedRunner = runner
             updatedRunner.lastPollTime = Date()
@@ -330,9 +348,9 @@ final class LoopRunnerPoller {
 
         // Poll jobs
         do {
-            let jobsSince = lastSince(for: runner.id, kind: "jobs")
-            let (jobs, serverTime) = try await client.pollJobs(since: jobsSince)
-            setLastSince(serverTime, for: runner.id, kind: "jobs")
+            let jobsCursor = lastSince(for: runner.id, kind: "jobs")
+            let (jobs, nextJobsCursor) = try await client.pollJobs(cursor: jobsCursor)
+            setLastSince(nextJobsCursor, for: runner.id, kind: "jobs")
 
             for job in jobs where job.isCompleted {
                 notifyJobIfNew(job: job, runner: runner)
