@@ -3118,9 +3118,9 @@ extension MessagingVC {
             actionButtonReminderBar.topAnchor.constraint(equalTo: topBannerScroll.bottomAnchor),
             actionButtonReminderBar.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
 
-            tableView.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
+            tableView.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor),
             tableView.topAnchor.constraint(equalTo: actionButtonReminderBar.bottomAnchor),
-            tableView.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
+            tableView.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: messageBox.topAnchor),
 
             left, right,
