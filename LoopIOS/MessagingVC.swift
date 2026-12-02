@@ -96,7 +96,8 @@ class MessagingVC: UIViewController {
     /// sub-agent pill, stacked just below it.
     let actionButtonReminderBar = ActionButtonReminderBarView()
 
-    var bottomConstraint: NSLayoutConstraint?
+    private var composerLeft: NSLayoutConstraint?
+    private var composerRight: NSLayoutConstraint?
     
     var messageIdToAnimate: String?
 
@@ -3089,7 +3090,11 @@ extension MessagingVC {
         subAgentStatusBar.delegate = self
         topBannerScroll.bannerDelegate = self
         actionButtonReminderBar.delegate = self
-        bottomConstraint = messageBox.bottomAnchor.constraint(equalTo: backendButton.topAnchor)
+        let safeArea = view.safeAreaLayoutGuide
+        let left = messageBox.leftAnchor.constraint(equalTo: safeArea.leftAnchor)
+        let right = messageBox.rightAnchor.constraint(equalTo: safeArea.rightAnchor)
+        composerLeft = left
+        composerRight = right
         NSLayoutConstraint.activate([
             backendButton.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
             backendButton.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
@@ -3118,9 +3123,8 @@ extension MessagingVC {
             tableView.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: messageBox.topAnchor),
 
-            messageBox.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
-            bottomConstraint!,
-            messageBox.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
+            left, right,
+            messageBox.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
         ])
         
         tableView.delegate = self
@@ -3152,39 +3156,36 @@ extension MessagingVC {
         timeRevealPan.delegate = self
         tableView.addGestureRecognizer(timeRevealPan)
 
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillShow(_:)), name: UIResponder.keyboardWillShowNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillHide(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
-
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardDidShow),
+                                               name: UIResponder.keyboardDidShowNotification, object: nil)
         updateBackendIndicator()
     }
 
-    // Adjust bottom constraint when the keyboard shows
-    @objc func keyboardWillShow(_ notification: Notification) {
-        guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-        let keyboardHeight = keyboardFrame.height
-        // `messageBox` is pinned above the backend indicator, which itself sits
-        // in the bottom safe area. Add back the gap between the indicator's top
-        // and the screen bottom so the input still lands just above the keyboard
-        // (the indicator is covered by the keyboard while typing).
-        let bottomGap = view.bounds.height - (backendIndicatorButton?.frame.minY ?? view.bounds.height)
-        bottomConstraint?.constant = -keyboardHeight + bottomGap
-
-        UIView.animate(withDuration: 0.3, animations: {
-            self.view.layoutIfNeeded()
-        }, completion: { completed in
-            self.scrollToBottom()
-        })
+    @objc private func keyboardDidShow() {
+        scrollToBottom()
     }
 
-    // Reset bottom constraint when the keyboard hides
-    @objc func keyboardWillHide(_ notification: Notification) {
-        bottomConstraint?.constant = 0
-        UIView.animate(withDuration: 0.3) {
-            self.view.layoutIfNeeded()
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard #available(iOS 27.1, *), let composerLeft, let composerRight else { return }
+        let safe = view.safeAreaLayoutGuide.layoutFrame
+        // Test the full potential row on every pass so a previous inset cannot
+        // hide the collision and cause the constraints to oscillate.
+        let row = CGRect(x: safe.minX, y: messageBox.frame.minY,
+                         width: safe.width, height: messageBox.bounds.height)
+        var left: CGFloat = 0
+        var right: CGFloat = 0
+        for region in view.reservedRegions(kind: .occlusion) where row.intersects(region.frame) {
+            if region.frame.maxX <= row.midX {
+                left = max(left, region.frame.maxX - row.minX)
+            } else if region.frame.minX >= row.midX {
+                right = max(right, row.maxX - region.frame.minX)
+            }
         }
+        if composerLeft.constant != left { composerLeft.constant = left }
+        if composerRight.constant != -right { composerRight.constant = -right }
     }
-    
-    
+
     @objc func leftBarButtonTapped() {
         showSideDrawer()
     }

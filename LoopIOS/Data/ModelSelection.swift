@@ -112,9 +112,8 @@ enum ModelSelection: String, CaseIterable {
 
     // Fireworks — models served via Fireworks inference.
     case fireworksKimiK3  = "fireworksKimiK3"
-    case fireworksKimiK26 = "fireworksKimiK26"
-    case fireworksGLM52  = "fireworksGLM52"
-    case fireworksDeepSeekV4Flash0731 = "fireworksDeepSeekV4Flash0731"
+    case fireworksGLM53  = "fireworksGLM53"
+    case fireworksDeepSeekV41Flash = "fireworksDeepSeekV41Flash"
 
     case geminiNeon
 
@@ -131,8 +130,8 @@ enum ModelSelection: String, CaseIterable {
             return .anthropic
         case .bedrockOpus5, .bedrockOpus48, .bedrockOpus47:
             return .bedrock
-        case .fireworksKimiK3, .fireworksKimiK26, .fireworksGLM52,
-             .fireworksDeepSeekV4Flash0731:
+        case .fireworksKimiK3, .fireworksGLM53,
+             .fireworksDeepSeekV41Flash:
             return .fireworks
         case .geminiNeon: return .gemini
         case .deepInfraDeepSeekV4Flash0731:
@@ -155,9 +154,8 @@ enum ModelSelection: String, CaseIterable {
         case .bedrockOpus48:   return "Claude Opus 4.8"
         case .bedrockOpus47:   return "Claude Opus 4.7"
         case .fireworksKimiK3:  return "Kimi K3"
-        case .fireworksKimiK26: return "Kimi K2.6"
-        case .fireworksGLM52:  return "GLM 5.2"
-        case .fireworksDeepSeekV4Flash0731: return "DeepSeek-V4-Flash-0731"
+        case .fireworksGLM53:  return "GLM 5.3"
+        case .fireworksDeepSeekV41Flash: return "DeepSeek V4.1 Flash"
         case .geminiNeon: return "Gemini 4 Neon"
         case .deepInfraDeepSeekV4Flash0731: return "DeepSeek V4 Flash 0731"
         }
@@ -180,11 +178,10 @@ enum ModelSelection: String, CaseIterable {
         case .bedrockOpus5:    return "anthropic.claude-opus-5"
         case .bedrockOpus48:   return "anthropic.claude-opus-4-8"
         case .bedrockOpus47:   return "anthropic.claude-opus-4-7"
-        case .fireworksKimiK3:  return "accounts/fireworks/models/kimi-k3-fast"
-        case .fireworksKimiK26: return "accounts/fireworks/models/kimi-k2p6"
-        case .fireworksGLM52:  return "accounts/fireworks/models/glm-5p2"
-        case .fireworksDeepSeekV4Flash0731:
-            return "accounts/fireworks/models/deepseek-v4-flash-0731"
+        case .fireworksKimiK3:  return "accounts/fireworks/models/kimi-k3"
+        case .fireworksGLM53:  return "accounts/fireworks/models/glm-5p3"
+        case .fireworksDeepSeekV41Flash:
+            return "accounts/fireworks/models/deepseek-v4p1-flash"
         case .geminiNeon: return "gemini-4-neon"
         case .deepInfraDeepSeekV4Flash0731: return "deepseek-ai/DeepSeek-V4-Flash-0731"
         }
@@ -218,9 +215,8 @@ enum ModelSelection: String, CaseIterable {
         case .bedrockOpus48:    return 1_048_576
         case .bedrockOpus47:    return 1_048_576
         case .fireworksKimiK3:  return 1_048_576
-        case .fireworksKimiK26: return 131_072
-        case .fireworksGLM52:  return 1_048_576
-        case .fireworksDeepSeekV4Flash0731: return 1_064_960
+        case .fireworksGLM53:  return 1_048_576
+        case .fireworksDeepSeekV41Flash: return 1_048_576
         case .geminiNeon: return 1_048_576
         case .deepInfraDeepSeekV4Flash0731: return 1_048_576
         }
@@ -269,14 +265,10 @@ enum ModelSelection: String, CaseIterable {
             return true
         case .bedrockOpus5, .bedrockOpus48, .bedrockOpus47:
             return true
-        case .fireworksKimiK3, .fireworksKimiK26:
+        case .fireworksKimiK3, .fireworksDeepSeekV41Flash:
             return true
-        case .fireworksGLM52:
-            // GLM 5.2 on Fireworks is text-only — image turns fall back to Kimi.
-            return false
-        case .fireworksDeepSeekV4Flash0731:
-            // DeepSeek-V4-Flash on Fireworks is text-only — image turns fall
-            // back to Kimi.
+        case .fireworksGLM53:
+            // GLM 5.3 on Fireworks is text-only — image turns fall back to Kimi.
             return false
         case .deepInfraDeepSeekV4Flash0731:
             return false
@@ -294,7 +286,7 @@ enum ModelSelection: String, CaseIterable {
 
     /// A vision-capable, currently-usable model to handle an image turn when the
     /// selected model can't. Prefers the same provider (so keys/billing stay
-    /// consistent — e.g. GLM 5.2 → Kimi K2.6 on Fireworks), then falls back to
+    /// consistent — e.g. GLM 5.3 → Kimi K3 on Fireworks), then falls back to
     /// the first usable vision model on any hosted provider. Returns nil when no
     /// vision-capable model is configured. Apple is never returned (no vision).
     static func visionCapableFallback(preferring provider: ModelProvider) -> ModelSelection? {
@@ -313,17 +305,24 @@ enum ModelSelection: String, CaseIterable {
 enum ModelSelectionStore {
     private static let defaultsKey = "loop.modelSelection"
 
-    /// Current user selection. With no explicit pick yet, prefer Kimi K2.6
+    /// Current user selection. With no explicit pick yet, prefer Kimi K3
     /// via Fireworks when a `FIREWORKS_API_KEY` is bundled (or stored) so a
-    /// fresh build with the key in Secrets.xcconfig comes up on Kimi K2.6
+    /// fresh build with the key in Secrets.xcconfig comes up on Kimi K3
     /// without the user having to open Settings ▸ Model. Otherwise fall back
     /// to `.appleFoundation`, which runs on-device and needs no key.
     static var current: ModelSelection {
         get {
             let raw = iCloudKVSDefaults.shared.string(forKey: defaultsKey) ?? ""
             if let stored = ModelSelection(rawValue: raw) { return stored }
+            // Preserve the provider and model family for selections saved by older builds.
+            switch raw {
+            case "fireworksKimiK26": return .fireworksKimiK3
+            case "fireworksGLM52": return .fireworksGLM53
+            case "fireworksDeepSeekV4Flash0731": return .fireworksDeepSeekV41Flash
+            default: break
+            }
             if KeyStore.shared.source(for: .fireworks) != .missing {
-                return .fireworksKimiK26
+                return .fireworksKimiK3
             }
             return .appleFoundation
         }

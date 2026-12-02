@@ -958,7 +958,7 @@ final class OnboardingCoordinator {
         case .anthropic: selection = .claudeSonnet46
         case .bedrock:   selection = .bedrockOpus5
         case .openAI:    selection = .gpt55
-        case .fireworks: selection = .fireworksKimiK26
+        case .fireworks: selection = .fireworksKimiK3
         case .gemini:     selection = .geminiNeon
         case .deepInfra:  selection = .deepInfraDeepSeekV4Flash0731
         default:         selection = nil

@@ -40,13 +40,13 @@ final class VisionSummaryService {
 
     /// Cheap, vision-capable model per provider. We deliberately don't reuse the
     /// user's selected chat model — it may be text-only (the default is often
-    /// Fireworks GLM 5.2) — and a fast small model is plenty for a descriptive
+    /// Fireworks GLM 5.3) — and a fast small model is plenty for a descriptive
     /// caption. Picked per-provider so the summary bills to a key the user
     /// already has.
     private static let anthropicVisionModel = "claude-haiku-4-5-20251001"
     private static let bedrockVisionModel = "anthropic.claude-opus-4-7"
     private static let openAIVisionModel = "gpt-4o"
-    private static let fireworksVisionModel = "accounts/fireworks/models/kimi-k2p6"
+    private static let fireworksVisionModel = ModelSelection.fireworksKimiK3.apiModelID!
 
     private static let prompt = """
     Describe this image in thorough detail so that someone who cannot see it \

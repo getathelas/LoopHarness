@@ -553,25 +553,6 @@ class MainVC: MessagingVC {
         }
     }
 
-    override func keyboardWillShow(_ notification: Notification) {
-        super.keyboardWillShow(notification)
-        // Intentionally don't touch hero visibility here — the hero owns the
-        // empty-state slot until the user actually sends a message, and
-        // making it vanish just because they tapped into the message box
-        // reads as "the orb is broken." The `safeAreaLayoutGuide` center
-        // the hero is pinned to already shifts up with the keyboard, so it
-        // floats clear of the input bar on its own. Visibility flips happen
-        // in `refreshAvatarVisibility`, driven off `visible_messages`.
-    }
-
-    override func keyboardWillHide(_ notification: Notification) {
-        super.keyboardWillHide(notification)
-        // Counterpart no-op — `refreshAvatarVisibility` is the single source
-        // of truth for hero on/off, and it's already correct (visible while
-        // `visible_messages.isEmpty`). Forcing visibility here was only
-        // needed to undo the keyboardWillShow hide we removed above.
-    }
-
     override func rightBarButtonTapped() {
         super.rightBarButtonTapped()
         refreshAvatarVisibility()

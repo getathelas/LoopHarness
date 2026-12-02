@@ -49,7 +49,7 @@ enum VMAgentRuntime {
         if let k = key(.openAI)    { return ("openai", "gpt-4o", k, "GPT-4o") }
         if let k = key(.anthropic) { return ("anthropic", "claude-sonnet-4-6", k, "Claude Sonnet 4.6") }
         if let k = key(.bedrock)   { return ("bedrock", "anthropic.claude-opus-4-7", k, "Claude Opus 4.7") }
-        if let k = key(.fireworks) { return ("fireworks", "accounts/fireworks/models/kimi-k2p6", k, "Kimi K2.6") }
+        if let k = key(.fireworks) { return ("fireworks", ModelSelection.fireworksKimiK3.apiModelID!, k, "Kimi K3") }
         if let k = key(.deepInfra) { return ("deepinfra", "deepseek-ai/DeepSeek-V4-Flash-0731", k, "DeepSeek V4 Flash 0731") }
         if let k = key(.gemini), let m = ModelSelection.geminiNeon.apiModelID {
             return ("gemini", m, k, ModelSelection.geminiNeon.displayName)

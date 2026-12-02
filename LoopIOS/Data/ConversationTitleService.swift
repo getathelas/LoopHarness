@@ -484,7 +484,7 @@ Title this conversation in 3-5 words:
         task.resume()
     }
 
-    // MARK: Fireworks (Kimi K2.6 via Fireworks inference)
+    // MARK: Fireworks (Kimi K3 via Fireworks inference)
 
     private static func sendFireworks(key: String,
                                       snippet: String,
@@ -498,7 +498,7 @@ Title this conversation in 3-5 words:
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let body: [String: Any] = [
-            "model": "accounts/fireworks/models/kimi-k2p6",
+            "model": ModelSelection.fireworksKimiK3.apiModelID!,
             "max_tokens": 32,
             "temperature": 0.4,
             "messages": [

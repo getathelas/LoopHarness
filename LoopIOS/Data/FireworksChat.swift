@@ -13,7 +13,7 @@
 //  `role:"tool"` + `tool_call_id` pairing. So this client delegates message
 //  mapping and tool-call sanitisation to `OpenAIChat` and only differs in:
 //    • endpoint (api.fireworks.ai instead of api.openai.com)
-//    • model id (accounts/fireworks/models/kimi-k2p6)
+//    • model id (accounts/fireworks/models/kimi-k3)
 //    • error domain so a failure surfaces as "Fireworks API error: …"
 //
 
@@ -73,8 +73,10 @@ final class FireworksChat {
 
         // `modelIDOverride` lets a caller pin a specific Fireworks model
         // regardless of the user's selection — used by the per-turn vision
-        // fallback (e.g. GLM 5.2 → Kimi K2.6 for an image turn).
-        let modelID = modelIDOverride ?? ModelSelectionStore.current.apiModelID ?? "accounts/fireworks/models/kimi-k2p6"
+        // fallback (e.g. GLM 5.3 → Kimi K3 for an image turn).
+        let current = ModelSelectionStore.current
+        let selection: ModelSelection = current.provider == .fireworks ? current : .fireworksKimiK3
+        let modelID = modelIDOverride ?? selection.apiModelID!
 
         var body: [String: Any] = [
             "model": modelID,
@@ -112,7 +114,7 @@ final class FireworksChat {
                 let msg = MessageStruct(
                     role: "assistant",
                     content: r.content,
-                    model: modelStampOverride ?? ModelSelectionStore.current.stampedMessageModel,
+                    model: modelStampOverride ?? selection.stampedMessageModel,
                     functions: r.toolCalls,
                     reasoningContent: r.reasoningContent,
                     tokenUsage: r.usage,
