@@ -53,6 +53,7 @@ final class SSEStreamReader: NSObject, URLSessionDataDelegate {
     private struct ToolCallAccumulator {
         var id: String = ""
         var name: String = ""
+        var geminiThoughtSignature: String?
         var arguments: String = ""
     }
     private var toolCallAccumulators: [Int: ToolCallAccumulator] = [:]
@@ -179,6 +180,11 @@ final class SSEStreamReader: NSObject, URLSessionDataDelegate {
                 let idx = tc["index"] as? Int ?? 0
                 var acc = toolCallAccumulators[idx] ?? ToolCallAccumulator()
                 if let id = tc["id"] as? String { acc.id = id }
+                if let extra = tc["extra_content"] as? [String: Any],
+                   let google = extra["google"] as? [String: Any],
+                   let signature = google["thought_signature"] as? String {
+                    acc.geminiThoughtSignature = signature
+                }
                 if let fn = tc["function"] as? [String: Any] {
                     if let name = fn["name"] as? String { acc.name += name }
                     if let args = fn["arguments"] as? String { acc.arguments += args }
@@ -202,7 +208,8 @@ final class SSEStreamReader: NSObject, URLSessionDataDelegate {
                 return FunctionCallStruct(
                     name: acc.name,
                     arguments: argsDict,
-                    callId: acc.id.isEmpty ? nil : acc.id)
+                    callId: acc.id.isEmpty ? nil : acc.id,
+                    geminiThoughtSignature: acc.geminiThoughtSignature)
             }
 
         metrics.didComplete(usage: usage, cachedTokens: cachedTokens)

@@ -51,6 +51,7 @@ enum ModelProvider: String, CaseIterable {
             (.bedrock, .bedrock),
             (.openAI, .openAI),
             (.fireworks, .fireworks),
+            (.gemini, .gemini),
             (.deepInfra, .deepInfra),
         ]
         for (provider, key) in ranked {
@@ -71,6 +72,7 @@ enum ModelProvider: String, CaseIterable {
     case anthropic
     case bedrock
     case fireworks
+    case gemini
     case deepInfra
 
     var displayName: String {
@@ -80,6 +82,7 @@ enum ModelProvider: String, CaseIterable {
         case .anthropic: return "Anthropic"
         case .bedrock:   return "Amazon Bedrock"
         case .fireworks: return "Fireworks"
+        case .gemini:    return "Google Gemini"
         case .deepInfra:  return "DeepInfra"
         }
     }
@@ -113,6 +116,8 @@ enum ModelSelection: String, CaseIterable {
     case fireworksGLM52  = "fireworksGLM52"
     case fireworksDeepSeekV4Flash0731 = "fireworksDeepSeekV4Flash0731"
 
+    case geminiNeon
+
     // DeepInfra — DeepSeek models served via DeepInfra inference.
     case deepInfraDeepSeekV4Flash0731 = "deepInfraDeepSeekV4Flash0731"
 
@@ -129,6 +134,7 @@ enum ModelSelection: String, CaseIterable {
         case .fireworksKimiK3, .fireworksKimiK26, .fireworksGLM52,
              .fireworksDeepSeekV4Flash0731:
             return .fireworks
+        case .geminiNeon: return .gemini
         case .deepInfraDeepSeekV4Flash0731:
             return .deepInfra
         }
@@ -152,6 +158,7 @@ enum ModelSelection: String, CaseIterable {
         case .fireworksKimiK26: return "Kimi K2.6"
         case .fireworksGLM52:  return "GLM 5.2"
         case .fireworksDeepSeekV4Flash0731: return "DeepSeek-V4-Flash-0731"
+        case .geminiNeon: return "Gemini 4 Neon"
         case .deepInfraDeepSeekV4Flash0731: return "DeepSeek V4 Flash 0731"
         }
     }
@@ -178,6 +185,7 @@ enum ModelSelection: String, CaseIterable {
         case .fireworksGLM52:  return "accounts/fireworks/models/glm-5p2"
         case .fireworksDeepSeekV4Flash0731:
             return "accounts/fireworks/models/deepseek-v4-flash-0731"
+        case .geminiNeon: return "gemini-4-neon"
         case .deepInfraDeepSeekV4Flash0731: return "deepseek-ai/DeepSeek-V4-Flash-0731"
         }
     }
@@ -213,6 +221,7 @@ enum ModelSelection: String, CaseIterable {
         case .fireworksKimiK26: return 131_072
         case .fireworksGLM52:  return 1_048_576
         case .fireworksDeepSeekV4Flash0731: return 1_064_960
+        case .geminiNeon: return 1_048_576
         case .deepInfraDeepSeekV4Flash0731: return 1_048_576
         }
     }
@@ -240,6 +249,7 @@ enum ModelSelection: String, CaseIterable {
         case .anthropic: return .anthropic
         case .bedrock:   return .bedrock
         case .fireworks: return .fireworks
+        case .gemini:    return .gemini
         case .deepInfra:  return .deepInfra
         }
     }
@@ -253,7 +263,7 @@ enum ModelSelection: String, CaseIterable {
         switch self {
         case .appleFoundation:
             return false
-        case .gpt55, .gpt51, .gpt41, .gpt4o:
+        case .gpt55, .gpt51, .gpt41, .gpt4o, .geminiNeon:
             return true
         case .claudeOpus47, .claudeSonnet46, .claudeHaiku45:
             return true
@@ -291,7 +301,7 @@ enum ModelSelection: String, CaseIterable {
         if let sameProvider = models(for: provider).first(where: { $0.supportsVision && $0.isUsable }) {
             return sameProvider
         }
-        for other in [ModelProvider.anthropic, .bedrock, .openAI, .fireworks, .deepInfra] where other != provider {
+        for other in [ModelProvider.anthropic, .bedrock, .openAI, .fireworks, .deepInfra, .gemini] where other != provider {
             if let model = models(for: other).first(where: { $0.supportsVision && $0.isUsable }) {
                 return model
             }

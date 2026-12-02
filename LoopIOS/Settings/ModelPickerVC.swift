@@ -124,6 +124,8 @@ final class ModelPickerVC: UIViewController {
             return keyConfigured(.fireworks)
                 ? "Uses your Fireworks API key."
                 : "Needs a Fireworks API key. Add one in Settings ▸ Keys."
+        case .gemini:
+            return keyConfigured(.gemini) ? "Uses your Gemini API key." : "Add a Gemini API key in Settings ▸ Keys."
         case .deepInfra:
             return keyConfigured(.deepInfra)
                 ? "Uses your DeepInfra API key."

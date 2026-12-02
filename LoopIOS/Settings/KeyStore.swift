@@ -31,6 +31,7 @@ final class KeyStore {
         case bedrock        = "AWS_BEARER_TOKEN_BEDROCK"
         case bedrockRegion  = "BEDROCK_AWS_REGION"
         case fireworks      = "FIREWORKS_API_KEY"
+        case gemini         = "GEMINI_API_KEY"
         case deepInfra       = "DEEPINFRA_API_KEY"
         case cursor         = "CURSOR_API_KEY"
         case obsidianAPI    = "OBSIDIAN_API_KEY"
@@ -66,6 +67,7 @@ final class KeyStore {
             case .bedrock:                return "Amazon Bedrock API Key"
             case .bedrockRegion:          return "AWS Region"
             case .fireworks:              return "Fireworks"
+            case .gemini:      return "Google Gemini"
             case .deepInfra:               return "DeepInfra"
             case .cursor:                 return "Cursor"
             case .obsidianAPI:            return "Obsidian API Key"
@@ -103,6 +105,7 @@ final class KeyStore {
             case .bedrock:                return "Claude Opus models through Amazon Bedrock"
             case .bedrockRegion:          return "Optional Bedrock Mantle region · defaults to us-east-1"
             case .fireworks:              return "Fireworks inference platform (Kimi K2.6, etc.)"
+            case .gemini:      return "Google Gemini API key for Neon"
             case .deepInfra:               return "DeepInfra inference (DeepSeek V4 Flash 0731)"
             case .cursor:                 return "Cursor agent integration"
             case .obsidianAPI:            return "Bearer token for the Obsidian relay"
@@ -136,7 +139,7 @@ final class KeyStore {
     /// second). Adding a new key means: (a) add the `Key` case above, (b)
     /// either add a new `Service` case here or extend an existing one's `keys`.
     enum Service: String, CaseIterable {
-        case openAI, anthropic, bedrock, fireworks, deepInfra, deepgram, elevenLabs, exa
+        case openAI, anthropic, bedrock, fireworks, deepInfra, gemini, deepgram, elevenLabs, exa
         case cursor, devin
         case github, slack, notion, obsidian
         case twitter
@@ -152,6 +155,7 @@ final class KeyStore {
             case .anthropic:  return "Anthropic"
             case .bedrock:    return "Amazon Bedrock"
             case .fireworks:  return "Fireworks"
+            case .gemini:      return "Google Gemini"
             case .deepInfra:   return "DeepInfra"
             case .deepgram:   return "Deepgram"
             case .elevenLabs: return "ElevenLabs"
@@ -180,6 +184,7 @@ final class KeyStore {
             case .anthropic:  return "Claude models for the agent"
             case .bedrock:    return "Claude Opus models via Bedrock Mantle using your Amazon Bedrock API key"
             case .fireworks:  return "Fireworks inference platform — run Kimi K2.6 and other open models via Fireworks"
+            case .gemini:      return "Run Gemini 4 Neon with your Google Gemini API key"
             case .deepInfra:   return "Run DeepSeek V4 Flash 0731 and other open models via DeepInfra"
             case .deepgram:   return "Streaming STT + Aura TTS"
             case .elevenLabs: return "Expressive TTS voices"
@@ -209,6 +214,7 @@ final class KeyStore {
             case .anthropic:  return [.anthropic]
             case .bedrock:    return [.bedrock, .bedrockRegion]
             case .fireworks:  return [.fireworks]
+            case .gemini:      return [.gemini]
             case .deepInfra:   return [.deepInfra]
             case .deepgram:   return [.deepgram]
             case .elevenLabs: return [.elevenLabs]

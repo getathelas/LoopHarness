@@ -23,8 +23,20 @@ import Foundation
 
 final class OpenAIChat {
 
-    static let shared = OpenAIChat()
-    private init() {}
+    static let shared = OpenAIChat(defaultModel: .gpt55, key: .openAI,
+                                   endpoint: "https://api.openai.com/v1/chat/completions")
+    static let gemini = OpenAIChat(defaultModel: .geminiNeon, key: .gemini,
+                                   endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")
+
+    private let defaultModel: ModelSelection
+    private let key: KeyStore.Key
+    private let endpoint: URL
+
+    private init(defaultModel: ModelSelection, key: KeyStore.Key, endpoint: String) {
+        self.defaultModel = defaultModel
+        self.key = key
+        self.endpoint = URL(string: endpoint)!
+    }
 
     /// 2 min/request is comfortably above a normal completion; resource cap
     /// guards a stuck socket. `waitsForConnectivity` rides out a brief blip
@@ -50,7 +62,6 @@ final class OpenAIChat {
         return URLSession(configuration: config, delegate: streamingSessionDelegate, delegateQueue: nil)
     }()
 
-    private let endpoint = URL(string: "https://api.openai.com/v1/chat/completions")!
 
     // MARK: - Prompt caching
     //
@@ -76,23 +87,20 @@ final class OpenAIChat {
               onPartial: ((String) -> Void)? = nil,
               completion: @escaping (MessageStruct?, Error?) -> Void) {
 
-        guard let apiKey = KeyStore.shared.value(for: .openAI),
+        guard let apiKey = KeyStore.shared.value(for: key),
               !apiKey.isEmpty else {
             completion(nil, Self.error(
-                "GPT-5.5 is selected but no OpenAI key is set. Add OPENAI_API_KEY in Settings ▸ Keys, or switch the model to Apple Foundation."))
+                "Add \(key.rawValue) in Settings ▸ Keys to use \(defaultModel.provider.displayName)."))
             return
         }
 
-        // The selected OpenAI model's wire id. Falls back to gpt-5.5 only if
-        // somehow called for a non-OpenAI selection (routing shouldn't let
-        // that happen). `modelIDOverride` lets background callers (e.g.
-        // VisionSummaryService) pin a cheaper vision model regardless of the
-        // user's current selection.
-        let modelID = modelIDOverride ?? ModelSelectionStore.current.apiModelID ?? "gpt-5.5"
+        let current = ModelSelectionStore.current
+        let selected = current.provider == defaultModel.provider ? current : defaultModel
+        let modelID = modelIDOverride ?? selected.apiModelID!
 
         var body: [String: Any] = [
             "model": modelID,
-            "messages": Self.wireMessages(from: messages),
+            "messages": Self.wireMessages(from: messages, includeGeminiSignatures: key == .gemini),
         ]
         // Skill schemas already use the modern {"type":"function","function":…}
         // shape, so they pass straight through with no remapping. OpenAI rejects
@@ -120,11 +128,11 @@ final class OpenAIChat {
         body["stream_options"] = ["include_usage": true]
 
         guard let payload = try? JSONSerialization.data(withJSONObject: body) else {
-            completion(nil, Self.error("Failed to encode the OpenAI request body."))
+            completion(nil, Self.error("Failed to encode the \(defaultModel.provider.displayName) request body."))
             return
         }
 
-        var metrics = InferenceMetrics(provider: "OpenAI", model: modelID, toolCount: (tools ?? []).count)
+        var metrics = InferenceMetrics(provider: defaultModel.provider.displayName, model: modelID, toolCount: (tools ?? []).count)
         metrics.didBuildPayload(bytes: payload.count)
 
         var req = URLRequest(url: endpoint)
@@ -142,14 +150,14 @@ final class OpenAIChat {
                 let msg = MessageStruct(
                     role: "assistant",
                     content: r.content,
-                    model: modelStampOverride ?? ModelSelectionStore.current.stampedMessageModel,
+                    model: modelStampOverride ?? selected.stampedMessageModel,
                     functions: r.toolCalls,
                     reasoningContent: r.reasoningContent,
                     tokenUsage: r.usage,
                     ttft: r.ttft)
                 completion(msg, nil)
             case .failure(let error):
-                completion(nil, Self.error("OpenAI streaming error: \(error.localizedDescription)"))
+                completion(nil, Self.error("\(self.defaultModel.provider.displayName) streaming error: \(error.localizedDescription)"))
             }
         }
 
@@ -170,7 +178,7 @@ final class OpenAIChat {
     ///
     /// Reused by sibling OpenAI-compatible clients (FireworksChat) — the
     /// wire shape is identical so there's no point duplicating the mapping.
-    static func wireMessages(from messages: [MessageStruct]) -> [[String: Any]] {
+    static func wireMessages(from messages: [MessageStruct], includeGeminiSignatures: Bool = false) -> [[String: Any]] {
         let prepared = sanitizeToolCallPairing(stripUIPlaceholders(messages))
         // Id of the most recent genuine human turn. An image rides inline at
         // full resolution only while its message is this last user turn; on
@@ -206,7 +214,7 @@ final class OpenAIChat {
                     } else {
                         argsString = "{}"
                     }
-                    return [
+                    var toolCall: [String: Any] = [
                         "id": id,
                         "type": "function",
                         "function": [
@@ -214,6 +222,10 @@ final class OpenAIChat {
                             "arguments": argsString,
                         ],
                     ]
+                    if includeGeminiSignatures, let signature = call.geminiThoughtSignature {
+                        toolCall["extra_content"] = ["google": ["thought_signature": signature]]
+                    }
+                    return toolCall
                 }
                 if structured.count == m.functions.count, !structured.isEmpty {
                     var out: [String: Any] = [
