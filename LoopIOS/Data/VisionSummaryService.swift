@@ -40,13 +40,13 @@ final class VisionSummaryService {
 
     /// Cheap, vision-capable model per provider. We deliberately don't reuse the
     /// user's selected chat model — it may be text-only (the default is often
-    /// Fireworks GLM 5.2) — and a fast small model is plenty for a descriptive
+    /// Fireworks GLM 5.3) — and a fast small model is plenty for a descriptive
     /// caption. Picked per-provider so the summary bills to a key the user
     /// already has.
     private static let anthropicVisionModel = "claude-haiku-4-5-20251001"
     private static let bedrockVisionModel = "anthropic.claude-opus-4-7"
     private static let openAIVisionModel = "gpt-4o"
-    private static let fireworksVisionModel = "accounts/fireworks/models/kimi-k2p6"
+    private static let fireworksVisionModel = ModelSelection.fireworksKimiK3.apiModelID!
 
     private static let prompt = """
     Describe this image in thorough detail so that someone who cannot see it \
@@ -119,6 +119,8 @@ final class VisionSummaryService {
         case .fireworks:
             FireworksChat.shared.chat(messages: [probe], tools: nil,
                                       modelIDOverride: target.modelID, completion: handle)
+        case .gemini:
+            OpenAIChat.gemini.chat(messages: [probe], modelIDOverride: target.modelID, completion: handle)
         case .deepInfra:
             // The current DeepInfra model is text-only, so visionTarget()
             // never returns this provider.
@@ -165,7 +167,7 @@ final class VisionSummaryService {
     /// caller then falls back to on-device OCR.
     private static func visionTarget() -> VisionTarget? {
         let current = ModelSelectionStore.current.provider
-        for provider in [current, .anthropic, .bedrock, .openAI, .fireworks] {
+        for provider in [current, .anthropic, .bedrock, .openAI, .fireworks, .gemini] {
             switch provider {
             case .anthropic where KeyStore.shared.source(for: .anthropic) != .missing:
                 return VisionTarget(provider: .anthropic, modelID: anthropicVisionModel)
@@ -173,6 +175,8 @@ final class VisionSummaryService {
                 return VisionTarget(provider: .bedrock, modelID: bedrockVisionModel)
             case .openAI where KeyStore.shared.source(for: .openAI) != .missing:
                 return VisionTarget(provider: .openAI, modelID: openAIVisionModel)
+            case .gemini where KeyStore.shared.source(for: .gemini) != .missing:
+                return VisionTarget(provider: .gemini, modelID: ModelSelection.geminiNeon.apiModelID!)
             case .fireworks where KeyStore.shared.source(for: .fireworks) != .missing:
                 return VisionTarget(provider: .fireworks, modelID: fireworksVisionModel)
             default:

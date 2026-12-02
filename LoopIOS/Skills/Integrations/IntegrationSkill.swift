@@ -494,6 +494,7 @@ Tips:
         case .bedrock:                return "bedrock"
         case .bedrockRegion:          return "bedrock_region"
         case .fireworks:              return "fireworks"
+        case .gemini:                  return "gemini"
         case .deepInfra:               return "deepinfra"
         case .cursor:                 return "cursor"
         case .obsidianAPI:            return "obsidian_api"
@@ -561,6 +562,7 @@ Tips:
         case "bedrock", "amazon_bedrock", "amazon bedrock": return .bedrock
         case "bedrock_region", "bedrock region", "aws_region": return .bedrockRegion
         case "fireworks":                                     return .fireworks
+        case "gemini", "google gemini": return .gemini
         case "deepinfra", "deep_infra", "deep infra":        return .deepInfra
         case "deepgram":                                      return .deepgram
         case "elevenlabs", "eleven_labs", "eleven labs":      return .elevenLabs

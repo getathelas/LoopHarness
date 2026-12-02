@@ -514,9 +514,9 @@ final class AgentHarness {
         rebuilt.append(contentsOf: messages.filter { $0.role != "system" })
 
         // Per-turn vision fallback. If this request will send a raw image but
-        // the selected model can't see images (e.g. GLM 5.2 on Fireworks),
+        // the selected model can't see images (e.g. GLM 5.3 on Fireworks),
         // route just this request to a vision-capable model — preferring the
-        // same provider, so GLM 5.2 falls back to Kimi K2.6 on the same key.
+        // same provider, so GLM 5.3 falls back to Kimi K3 on the same key.
         // Only the image-bearing turn is rerouted: by the next turn the image
         // has been replaced with its text summary (VisionSummaryService), so
         // the selected model picks the conversation back up on its own.
@@ -552,6 +552,8 @@ final class AgentHarness {
             OpenAIChat.shared.chat(messages: rebuilt, tools: toolsToSend, modelIDOverride: modelIDOverride, modelStampOverride: modelStampOverride, onPartial: onPartial, completion: completion)
         case .fireworks:
             FireworksChat.shared.chat(messages: rebuilt, tools: toolsToSend, modelIDOverride: modelIDOverride, modelStampOverride: modelStampOverride, onPartial: onPartial, completion: completion)
+        case .gemini:
+            OpenAIChat.gemini.chat(messages: rebuilt, tools: toolsToSend, modelIDOverride: modelIDOverride, modelStampOverride: modelStampOverride, onPartial: onPartial, completion: completion)
         case .deepInfra:
             DeepInfraChat.shared.chat(messages: rebuilt, tools: toolsToSend, modelIDOverride: modelIDOverride, modelStampOverride: modelStampOverride, onPartial: onPartial, completion: completion)
         case .apple:

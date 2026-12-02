@@ -42,14 +42,18 @@ enum VMAgentRuntime {
         case .bedrock:   if let k = key(.bedrock),   let m = sel.apiModelID { return ("bedrock", m, k, sel.displayName) }
         case .openAI:    if let k = key(.openAI),    let m = sel.apiModelID { return ("openai", m, k, sel.displayName) }
         case .fireworks: if let k = key(.fireworks), let m = sel.apiModelID { return ("fireworks", m, k, sel.displayName) }
+        case .gemini:    if let k = key(.gemini), let m = sel.apiModelID { return ("gemini", m, k, sel.displayName) }
         case .deepInfra: if let k = key(.deepInfra), let m = sel.apiModelID { return ("deepinfra", m, k, sel.displayName) }
         case .apple: break
         }
         if let k = key(.openAI)    { return ("openai", "gpt-4o", k, "GPT-4o") }
         if let k = key(.anthropic) { return ("anthropic", "claude-sonnet-4-6", k, "Claude Sonnet 4.6") }
         if let k = key(.bedrock)   { return ("bedrock", "anthropic.claude-opus-4-7", k, "Claude Opus 4.7") }
-        if let k = key(.fireworks) { return ("fireworks", "accounts/fireworks/models/kimi-k2p6", k, "Kimi K2.6") }
+        if let k = key(.fireworks) { return ("fireworks", ModelSelection.fireworksKimiK3.apiModelID!, k, "Kimi K3") }
         if let k = key(.deepInfra) { return ("deepinfra", "deepseek-ai/DeepSeek-V4-Flash-0731", k, "DeepSeek V4 Flash 0731") }
+        if let k = key(.gemini), let m = ModelSelection.geminiNeon.apiModelID {
+            return ("gemini", m, k, ModelSelection.geminiNeon.displayName)
+        }
         return nil
     }
 
@@ -221,6 +225,8 @@ try:
     else:
         if provider == "fireworks":
             base = "https://api.fireworks.ai/inference/v1/chat/completions"
+        elif provider == "gemini":
+            base = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
         elif provider == "deepinfra":
             base = "https://api.deepinfra.com/v1/openai/chat/completions"
         else:

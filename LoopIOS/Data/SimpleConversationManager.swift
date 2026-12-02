@@ -332,6 +332,7 @@ class SimpleConversationManager {
         if !messageStruct.functions.isEmpty {
             let payload: [[String: Any]] = messageStruct.functions.map { call in
                 var entry: [String: Any] = ["name": call.name, "arguments": call.arguments]
+                if let signature = call.geminiThoughtSignature { entry["geminiThoughtSignature"] = signature }
                 if let callId = call.callId { entry["callId"] = callId }
                 return entry
             }
@@ -559,7 +560,8 @@ class SimpleConversationManager {
             messageStruct.functions = rawCalls.compactMap { entry in
                 guard let name = entry["name"] as? String else { return nil }
                 let arguments = entry["arguments"] as? [String: Any] ?? [:]
-                return FunctionCallStruct(name: name, arguments: arguments, callId: entry["callId"] as? String)
+                return FunctionCallStruct(name: name, arguments: arguments, callId: entry["callId"] as? String,
+                                          geminiThoughtSignature: entry["geminiThoughtSignature"] as? String)
             }
         } else if let functionName = simpleMessage.functionName,
            let argumentsString = simpleMessage.functionArguments,

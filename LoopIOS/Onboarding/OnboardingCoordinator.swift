@@ -128,6 +128,7 @@ final class OnboardingCoordinator {
         static let modelBedrock      = "model.bedrock"
         static let modelOpenAI       = "model.openai"
         static let modelFireworks    = "model.fireworks"
+        static let modelGemini       = "model.gemini"
         static let modelDeepInfra    = "model.deepinfra"
         static let skipKey           = "key.skip"
         static let connectNotion     = "integration.notion"
@@ -305,6 +306,12 @@ final class OnboardingCoordinator {
                 pendingKeyProvider = .fireworks
                 selectModel(for: .fireworks)
                 advanceAfterModelPick(.fireworks)
+            } else if lower.contains("gemini") || lower.contains("neon") {
+                let verb = KeyStore.shared.source(for: .gemini) != .missing ? "Use" : "Add"
+                commitAnswer(echo: "\(verb) Gemini")
+                pendingKeyProvider = .gemini
+                selectModel(for: .gemini)
+                advanceAfterModelPick(.gemini)
             } else if lower.contains("deepinfra") || lower.contains("deepseek") {
                 let verb = KeyStore.shared.source(for: .deepInfra) != .missing ? "Use" : "Add"
                 commitAnswer(echo: "\(verb) DeepInfra")
@@ -499,6 +506,13 @@ final class OnboardingCoordinator {
             pendingKeyProvider = .fireworks
             selectModel(for: .fireworks)
             advanceAfterModelPick(.fireworks)
+
+        case (.greeting, ChipId.modelGemini),
+             (.modelChoice, ChipId.modelGemini):
+            commitAnswer(echo: label)
+            pendingKeyProvider = .gemini
+            selectModel(for: .gemini)
+            advanceAfterModelPick(.gemini)
 
         case (.greeting, ChipId.modelDeepInfra),
              (.modelChoice, ChipId.modelDeepInfra):
@@ -698,6 +712,8 @@ final class OnboardingCoordinator {
                 ? "Use Bedrock" : "Add Bedrock"
             let fireworksLabel = KeyStore.shared.source(for: .fireworks) != .missing
                 ? "Use Fireworks" : "Add Fireworks"
+            let geminiLabel = KeyStore.shared.source(for: .gemini) != .missing
+                ? "Use Gemini" : "Add Gemini"
             let deepInfraLabel = KeyStore.shared.source(for: .deepInfra) != .missing
                 ? "Use DeepInfra" : "Add DeepInfra"
             let greetingText: String
@@ -728,6 +744,9 @@ final class OnboardingCoordinator {
             }
             if currentProvider != .fireworks {
                 chips.append(.init(id: ChipId.modelFireworks, label: fireworksLabel))
+            }
+            if currentProvider != .gemini {
+                chips.append(.init(id: ChipId.modelGemini, label: geminiLabel))
             }
             if currentProvider != .deepInfra {
                 chips.append(.init(id: ChipId.modelDeepInfra, label: deepInfraLabel))
@@ -939,7 +958,8 @@ final class OnboardingCoordinator {
         case .anthropic: selection = .claudeSonnet46
         case .bedrock:   selection = .bedrockOpus5
         case .openAI:    selection = .gpt55
-        case .fireworks: selection = .fireworksKimiK26
+        case .fireworks: selection = .fireworksKimiK3
+        case .gemini:     selection = .geminiNeon
         case .deepInfra:  selection = .deepInfraDeepSeekV4Flash0731
         default:         selection = nil
         }

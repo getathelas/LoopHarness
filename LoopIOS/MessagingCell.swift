@@ -1085,29 +1085,6 @@ class MessagingCell: UITableViewCell {
 
 
     
-    override func systemLayoutSizeFitting(_ targetSize: CGSize, withHorizontalFittingPriority horizontalFittingPriority: UILayoutPriority, verticalFittingPriority: UILayoutPriority) -> CGSize {
-        // Force layout to get accurate size
-        self.contentView.setNeedsLayout()
-        self.contentView.layoutIfNeeded()
-        
-        // Calculate the size based on content
-        let size = self.contentView.systemLayoutSizeFitting(targetSize, withHorizontalFittingPriority: horizontalFittingPriority, verticalFittingPriority: verticalFittingPriority)
-        
-        // Only apply minimum height for assistant cells (those with profile image)
-        // Check if profileImageView is in the view hierarchy
-        let hasProfileImage = profileImageView.superview != nil
-        
-        if hasProfileImage {
-            // Use the calculated size - don't force a minimum height that creates extra padding
-            // The contentView's profileImageView constraint already ensures proper spacing
-            return size
-        } else {
-            // For user cells, use a smaller minimum height for more compact single-line messages
-            let minimumHeight: CGFloat = 40
-            return CGSize(width: size.width, height: max(size.height, minimumHeight))
-        }
-    }
-    
     func addViews(views: [UIView]) {
         for view in views {
             view.translatesAutoresizingMaskIntoConstraints = false

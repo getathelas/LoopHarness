@@ -65,6 +65,7 @@ struct FunctionCallStruct {
     /// result can pair back to this call via `MessageStruct.callId`. Nil for
     /// legacy messages that pre-date structured tool blocks.
     var callId: String? = nil
+    var geminiThoughtSignature: String? = nil
     /// Conversation the call originated from. Stamped by the dispatching
     /// coordinator (Mac per-tab, iOS single-thread) BEFORE handing the
     /// call to a skill, so the skill never has to fall back on the
