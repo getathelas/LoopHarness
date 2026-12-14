@@ -16,7 +16,7 @@ concurrency:
 jobs:
   upsert-pr:
     name: Upsert develop → main PR
-    runs-on: ubuntu-latest
+    runs-on: athelas-rops-4c8g
     steps:
       - name: Checkout (full history)
         uses: actions/checkout@v6
